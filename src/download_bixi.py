@@ -26,9 +26,17 @@ from . import config
 from .bronze import sha256
 from .storage import bronze_db
 
+from urllib.parse import urlsplit
+
 PAGES = ["https://bixi.com/en/open-data/", "https://bixi.com/fr/donnees-ouvertes/"]
 UA = {"User-Agent": "Mozilla/5.0 (course project; 420-977-VA)"}
 
+def extract_season(url: str) -> int | None:
+    """Extract the dataset season from the ZIP filename."""
+    filename = Path(urlsplit(url).path).name
+    match = re.search(r"(20[12]\d)", filename)
+
+    return int(match.group(1)) if match else None
 
 def discover() -> dict[int, str]:
     links: dict[int, str] = {}
@@ -38,9 +46,10 @@ def discover() -> dict[int, str]:
         except requests.RequestException as exc:
             print(f"could not read {page}: {exc}"); continue
         for url in set(re.findall(r'https?://[^"\'\s>]+\.zip', html)):
-            m = re.search(r"(20[12]\d)", url)
-            if m:
-                links.setdefault(int(m.group(1)), url)
+            season = extract_season(url)
+
+            if season is not None:
+                links.setdefault(season, url)
     return dict(sorted(links.items()))
 
 
@@ -71,8 +80,16 @@ def main():
     ap.add_argument("--list", action="store_true")
     a = ap.parse_args()
     if a.urls:
-        for u in a.urls:
-            m = re.search(r"(20[12]\d)", u); download(u, int(m.group(1)) if m else 0)
+        for url in a.urls:
+            season = extract_season(url)
+
+            if season is None:
+                raise ValueError(
+                    f"Unable to identify dataset season: {url}"
+                )
+
+            download(url, season)
+
         return
     links = discover()
     if a.list or not links:
