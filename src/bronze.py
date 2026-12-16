@@ -39,6 +39,11 @@ def register_file(path: Path, kind: str = "rides") -> dict:
     digest = sha256(path)
     existing = db["file_manifest"].find_one({"sha256": digest})
     if existing:
+        if existing.get("schema_era") == "UNKNOWN":
+            raise SchemaDriftError(
+                f"Previously rejected BIXI file: {path.name}"
+            )
+
         return existing
     header = pd.read_csv(path, nrows=0).columns.tolist()
     try:
@@ -101,3 +106,4 @@ def load_weather_file(path: Path) -> dict:
 
 def log_run(step: str, status: str, **info) -> None:
     bronze_db()["pipeline_runs"].insert_one(json_safe({"step": step, "status": status, "at": datetime.now(timezone.utc).isoformat(), **info}))
+
