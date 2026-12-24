@@ -69,3 +69,80 @@ Real data (needs internet): `python -m src.download_bixi --seasons 2021 2023 202
 ## Data licences
 
 BIXI Montréal open data — CC BY 4.0 (Ville de Montréal open-data portal). Open-Meteo — CC BY 4.0. Neither contains personal data.
+
+## Project Status — In Progress
+
+**Last updated:** December 24, 2026
+
+**Current milestone:** Silver layer complete — Gold layer pending
+
+### Progress
+
+- [x] Environment configuration and database connectivity
+- [x] Bronze data acquisition and source registration
+- [x] Schema registry and historical schema adapters
+- [x] Silver cleaning rules and quality gates
+- [x] Full-scale BIXI rides processing
+- [x] Hourly weather processing
+- [ ] Gold data marts and idempotency
+- [ ] Schema and distribution drift reporting
+- [ ] Orchestration and GCP deployment
+- [ ] Final architecture documentation and limitations
+
+### Data Processing Results
+
+| Season | Raw Rides | Cleaned Rides | Removed Rides |
+|---|---:|---:|---:|
+| 2021 | 5,566,351 | 5,481,219 | 85,132 |
+| 2023 | 11,790,840 | 11,523,690 | 267,150 |
+| 2024 | 13,275,326 | 13,028,484 | 246,842 |
+| **Total** | **30,632,517** | **30,033,393** | **599,124** |
+
+- Ride retention rate: 98.04%
+- Ride Parquet partitions: 29
+- Weather Parquet files: 29
+- Silver hourly weather records: 21,242
+- Silver rides storage footprint: approximately 1.64 GiB
+
+All ride output counts were independently reconciled
+against the Parquet metadata and MongoDB cleaning logs.
+
+### Quality Engineering
+
+Development followed an incremental, quality-driven
+approach using feature branches, pull requests,
+controlled test datasets and automated regression testing.
+
+Resolved defects include:
+
+- Incorrect season extraction in the BIXI download script.
+- Repeated registration of unknown schemas.
+- Incorrect cross-chunk duplicate accounting.
+- Missing start station handling in the Silver layer.
+
+Hard quality gates remain enforced through Pandera.
+Defect fixes were verified through Pytest and real-data
+validation.
+
+### Known Limitations
+
+Full-scale processing was completed locally on a
+workstation with 16 GB of RAM. Significant memory
+pressure was observed during the larger seasonal runs.
+
+Although CSV files are read in chunks, the processed
+chunks are retained before concatenation. This
+represents a potential scalability limitation.
+
+The weather dataset also contains six missing temperature
+observations after hourly normalization. These values
+remain null rather than being artificially imputed.
+
+The instructor ground-truth verification test remains
+skipped because the reference ground-truth data was
+not distributed.
+
+### Next Milestone
+
+Implement and validate the Gold analytical marts,
+followed by drift reporting, orchestration and deployment.
