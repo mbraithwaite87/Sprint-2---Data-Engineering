@@ -61,21 +61,27 @@ def _clean(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     # 3. duration outside BIXI's published range → drop (the official files already apply it; files from other sources may not)
     out = df["duration_sec"].notna() & ~df["duration_sec"].between(GATES["min_duration_sec"], GATES["max_duration_sec"])
     log["duration_out_of_range"] = int(out.sum()); df = df[~out]
-    # 4. swapped lat/lon (a longitude in the latitude column): fix, don't drop
+    # 4. # Remove rides with missing start stations
+    missing_start = df["start_station_key"].isna()
+
+    log["missing_start_station"] = int(missing_start.sum())
+
+    df = df[~missing_start].copy()
+    # 5. swapped lat/lon (a longitude in the latitude column): fix, don't drop
     for side in ("start", "end"):
         sw = df[f"{side}_lat"].between(*GATES["lon_range"]) & df[f"{side}_lon"].between(*GATES["lat_range"])
         log[f"{side}_latlon_swapped"] = int(sw.sum())
         if sw.any():
             lat = df.loc[sw, f"{side}_lon"].values; lon = df.loc[sw, f"{side}_lat"].values
             df.loc[sw, f"{side}_lat"] = lat; df.loc[sw, f"{side}_lon"] = lon
-    # 5. coordinates outside Montréal → set to null (keep the ride)
+    # 6. coordinates outside Montréal → set to null (keep the ride)
     for side in ("start", "end"):
         bad = df[f"{side}_lat"].notna() & ~(df[f"{side}_lat"].between(*GATES["lat_range"]) & df[f"{side}_lon"].between(*GATES["lon_range"]))
         log[f"{side}_coords_outside_mtl_nulled"] = int(bad.sum()); df.loc[bad, [f"{side}_lat", f"{side}_lon"]] = np.nan
-    # 6. missing end station (bike never docked)
+    # 7. missing end station (bike never docked)
     log["missing_end_station"] = int(df["end_station_key"].isna().sum() + (df["end_station_key"] == "name:None").sum())
     df.loc[df["end_station_key"] == "name:None", "end_station_key"] = None
-    # 7. exact duplicates (same ride_id) within the chunk
+    # 8. exact duplicates (same ride_id) within the chunk
     d = df.duplicated("ride_id"); log["duplicates_in_file"] = int(d.sum()); df = df[~d]
     log["rows_out"] = len(df)
     return df, log
@@ -107,8 +113,19 @@ def process_rides_file(path: Path, stations_path: Path | None = None) -> dict:
         RideSchema.validate(s, lazy=False)          # hard gate: raises SchemaError
         total_in += len(chunk); total_out += len(s); parts.append(s)
     df = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame(columns=config.SILVER_COLUMNS)
-    # cross-chunk duplicates (same ride_id in two chunks)
-    d = df.duplicated("ride_id"); agg_log["duplicates_in_file"] = agg_log.get("duplicates_in_file", 0) + int(d.sum()); df = df[~d]
+    
+    # Cross-chunk duplicate removal
+    d = df.duplicated("ride_id")
+
+    agg_log["duplicates_in_file"] = (
+    agg_log.get("duplicates_in_file", 0) + int(d.sum())
+    )
+
+    df = df[~d]
+
+    # Reconcile final record count after deduplication
+    agg_log["rows_out"] = len(df)
+    
     warnings = _soft_gates(agg_log, total_in)
     # write partitions; replace any previous output of the same source file (idempotent)
     written = []
