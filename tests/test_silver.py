@@ -149,3 +149,63 @@ def test_missing_start_station_removal():
     # Verify the remaining data passes the hard gate
     silver.RideSchema.validate(df_cleaned)
     
+    
+def test_read_silver_rides_month_scope(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from src import silver
+
+    monkeypatch.setattr(silver.config, "SILVER", tmp_path)
+
+    logs = []
+
+    monkeypatch.setattr(
+        silver,
+        "bronze_db",
+        lambda: {
+            "dq_results": SimpleNamespace(
+                insert_one=logs.append
+            )
+        }
+    )
+
+    # Establish controlled Silver partitions
+    partitions = [
+        (2021, 4, "file_a", ["ride_1", "ride_2"]),
+        (2021, 4, "file_b", ["ride_2", "ride_3"]),
+        (2021, 5, "file_c", ["ride_4"]),
+        (2023, 4, "file_d", ["ride_5"])
+    ]
+
+    for season, month, filename, ride_ids in partitions:
+        path = (
+            tmp_path / "rides"
+            / f"season={season}"
+            / f"month={month:02d}"
+            / f"{filename}.parquet"
+        )
+
+        path.parent.mkdir(parents=True, exist_ok=True)
+
+        pd.DataFrame({
+            "ride_id": ride_ids
+        }).to_parquet(path, index=False)
+
+    # Verify monthly filtering and cross-file deduplication
+    df_month = silver.read_silver_rides(
+        seasons=[2021],
+        month=4
+    )
+
+    assert len(df_month) == 3
+
+    assert set(df_month["ride_id"]) == {
+        "ride_1", "ride_2", "ride_3"
+    }
+
+    assert df_month["ride_id"].is_unique
+    assert logs[-1]["cross_file_duplicates_dropped"] == 1
+
+    # Verify backward compatibility
+    df_season = silver.read_silver_rides(seasons=[2021])
+
+    assert len(df_season) == 4

@@ -178,18 +178,55 @@ def process_weather(year: int, month: int) -> dict:
     return res
 
 
-def read_silver_rides(seasons: list[int] | None = None) -> pd.DataFrame:
-    files = sorted((config.SILVER / "rides").rglob("*.parquet"))
+def read_silver_rides(
+    seasons: list[int] | None = None,
+    month: int | None = None
+) -> pd.DataFrame:
+
+    if month is not None and not 1 <= month <= 12:
+        raise ValueError("month must be between 1 and 12")
+
+    files = sorted(
+        (config.SILVER / "rides")
+        .glob("season=*/month=*/*.parquet")
+    )
+
+    # Filter by requested seasons
     if seasons:
-        files = [f for f in files if any(f"season={s}" in str(f) for s in seasons)]
+        season_dirs = {f"season={s}" for s in seasons}
+
+        files = [
+            f for f in files
+            if f.parent.parent.name in season_dirs
+        ]
+
+    # Filter by requested month
+    if month is not None:
+        files = [
+            f for f in files
+            if f.parent.name == f"month={month:02d}"
+        ]
+
     if not files:
         return pd.DataFrame(columns=config.SILVER_COLUMNS)
-    df = pd.concat([pd.read_parquet(f) for f in files], ignore_index=True)
-    # the same ride can appear in two source files (overlapping extracts): keep one, count it
+
+    df = pd.concat(
+        [pd.read_parquet(f) for f in files],
+        ignore_index=True
+    )
+
+    # Preserve cross-file duplicate reconciliation
     n_dup = int(df.duplicated("ride_id").sum())
+
     if n_dup:
-        bronze_db()["dq_results"].insert_one({"stage": "silver_read", "seasons": seasons, "cross_file_duplicates_dropped": n_dup,
-                                              "note": "same ride_id in two source files (overlapping extracts)"})
+        bronze_db()["dq_results"].insert_one({
+            "stage": "silver_read",
+            "seasons": seasons,
+            "month": month,
+            "cross_file_duplicates_dropped": n_dup,
+            "note": "same ride_id in two source files (overlapping extracts)"
+        })
+
     return df.drop_duplicates("ride_id")
 
 
