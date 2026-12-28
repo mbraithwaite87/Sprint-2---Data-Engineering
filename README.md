@@ -72,9 +72,9 @@ BIXI Montréal open data — CC BY 4.0 (Ville de Montréal open-data portal). Op
 
 ## Project Status — In Progress
 
-**Last updated:** December 24, 2026
+**Last updated:** December 28, 2026
 
-**Current milestone:** Silver layer complete — Gold layer pending
+**Current milestone:** Gold layer complete - drift reporting pending
 
 ### Progress
 
@@ -84,7 +84,7 @@ BIXI Montréal open data — CC BY 4.0 (Ville de Montréal open-data portal). Op
 - [x] Silver cleaning rules and quality gates
 - [x] Full-scale BIXI rides processing
 - [x] Hourly weather processing
-- [ ] Gold data marts and idempotency
+- [x] Gold data marts and idempotency
 - [ ] Schema and distribution drift reporting
 - [ ] Orchestration and GCP deployment
 - [ ] Final architecture documentation and limitations
@@ -104,14 +104,11 @@ BIXI Montréal open data — CC BY 4.0 (Ville de Montréal open-data portal). Op
 - Silver hourly weather records: 21,242
 - Silver rides storage footprint: approximately 1.64 GiB
 
-All ride output counts were independently reconciled
-against the Parquet metadata and MongoDB cleaning logs.
+All ride output counts were independently reconciled against the Parquet metadata and MongoDB cleaning logs.
 
 ### Quality Engineering
 
-Development followed an incremental, quality-driven
-approach using feature branches, pull requests,
-controlled test datasets and automated regression testing.
+Development followed an incremental, quality-driven approach using feature branches, pull requests, controlled test datasets and automated regression testing.
 
 Resolved defects include:
 
@@ -120,29 +117,53 @@ Resolved defects include:
 - Incorrect cross-chunk duplicate accounting.
 - Missing start station handling in the Silver layer.
 
-Hard quality gates remain enforced through Pandera.
-Defect fixes were verified through Pytest and real-data
-validation.
+Hard quality gates remain enforced through Pandera. Defect fixes were verified through Pytest and real-data validation.
 
 ### Known Limitations
 
-Full-scale processing was completed locally on a
-workstation with 16 GB of RAM. Significant memory
-pressure was observed during the larger seasonal runs.
+Full-scale processing was completed locally on a workstation with 16 GB of RAM. Significant memory pressure was observed during the larger seasonal runs.
 
-Although CSV files are read in chunks, the processed
-chunks are retained before concatenation. This
-represents a potential scalability limitation.
+Although CSV files are read in chunks, the processed chunks are retained before concatenation. This represents a potential scalability limitation.
 
-The weather dataset also contains six missing temperature
-observations after hourly normalization. These values
-remain null rather than being artificially imputed.
+The weather dataset also contains six missing temperature observations after hourly normalization. These values remain null rather than being artificially imputed.
 
-The instructor ground-truth verification test remains
-skipped because the reference ground-truth data was
-not distributed.
+The instructor ground-truth verification test remains skipped because the reference ground-truth data was not distributed.
 
-### Next Milestone
+The analytical Gold loader has been validated independently. Full CLI orchestration, including season and month selection, remains pending integration testing.
 
-Implement and validate the Gold analytical marts,
-followed by drift reporting, orchestration and deployment.
+### M06 – Gold Marts and Idempotency
+
+**Status:** Completed and verified.
+
+The Gold layer has been implemented and validated against Neon PostgreSQL using three real BIXI seasons.
+
+| Metric | Result |
+|---|---:|
+| Seasons processed | 3 |
+| Silver monthly partitions | 29 |
+| Cleaned rides reconciled | 30,033,393 |
+| Gold analytical records | 545,051 |
+| Operational audit records | 68 |
+| Gold processing time | 252.75 seconds |
+| Dynamic reconciliation checks | 27/27 passed |
+| Automated regression suite | 22 passed, 1 skipped |
+| SQL visualizations | 3 completed |
+
+#### Engineering Improvements
+
+- Atomic partition and operational snapshot replacement.
+- Automated rollback and idempotency regression tests.
+- Memory-efficient monthly partition processing.
+- Correctly weighted seasonal hourly aggregation.
+- Backward-compatible monthly Silver reader.
+- Data-driven reconciliation using independent Silver metrics.
+- Explicit operational schema projection and JSON serialization.
+- Refactored Gold entry point with separate analytical and operational loaders.
+
+#### Remaining Milestones
+
+- Drift reporting and interpretation.
+- Complete pipeline orchestration validation.
+- GCP deployment and scheduled execution.
+
+The instructor-provided ground-truth sample remains unavailable, resulting in one skipped automated test.
